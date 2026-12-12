@@ -22,14 +22,36 @@ npx serve dist
 - **CI** checks out the source, sets up Node.js, installs dependencies, builds the website, and uploads the `image-hospital-site` artifact.
 - **CD** runs only after a successful CI run from `main`. It downloads that run's artifact and syncs it to `s3://qvtesingpowerproject/`.
 
-Before deploying, add these GitHub Actions repository secrets under **Settings → Secrets and variables → Actions**:
+Before deploying, configure GitHub OIDC in AWS and add these repository variables under **Settings → Secrets and variables → Actions → Variables**:
 
-| Secret | Value |
+| Variable | Value |
 | --- | --- |
-| `AWS_ACCESS_KEY_ID` | Access key ID for the deployment IAM user |
-| `AWS_SECRET_ACCESS_KEY` | Secret access key for the deployment IAM user |
+| `AWS_ROLE_ARN` | ARN of the AWS IAM role trusted by GitHub Actions |
 | `AWS_REGION` | AWS region containing the bucket (for example, `us-east-1`) |
 
-Do not put AWS credentials in the repository or send them in chat. Grant the deployment IAM identity only the S3 permissions it needs: `s3:ListBucket` on `arn:aws:s3:::qvtesingpowerproject` and `s3:PutObject` / `s3:DeleteObject` on `arn:aws:s3:::qvtesingpowerproject/*`. The bucket must already exist and be configured for the intended website access and hosting behavior.
+No static AWS access keys are required. In AWS, create the GitHub OIDC identity provider `https://token.actions.githubusercontent.com` if it does not already exist, then create an IAM role with this trust policy (replace `<AWS_ACCOUNT_ID>`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::<AWS_ACCOUNT_ID>:oidc-provider/token.actions.githubusercontent.com"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
+          "token.actions.githubusercontent.com:sub": "repo:pawanlande135/statichosting:ref:refs/heads/main"
+        }
+      }
+    }
+  ]
+}
+```
+
+Attach a least-privilege S3 policy to that role: `s3:ListBucket` on `arn:aws:s3:::qvtesingpowerproject` and `s3:PutObject` / `s3:DeleteObject` on `arn:aws:s3:::qvtesingpowerproject/*`. Set `AWS_ROLE_ARN` to the new role ARN and `AWS_REGION` to the bucket's actual region in repository variables. The bucket must already exist and be configured for the intended website access and hosting behavior.
 
 The website's sample contact information and care-team names are placeholders; replace them with verified hospital information before publishing.
